@@ -1,5 +1,9 @@
 langgraph
 langchain
 fastapi
+uvicorn[standard]
 pgvector
 sqlalchemy
+psycopg[binary]
+pydantic-settings
+alembic
