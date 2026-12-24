@@ -3,6 +3,7 @@ from backend.db.models.conversations import Conversation , Message
 from backend.db.models.agent_table import  AgentRun
 from backend.db.models.tool_execution_table import  ToolExecution
 from backend.db.models.organization_table import Organization
+from backend.db.models.approval_table import ApprovalRequest
 
-__all__ = ["User" , "Conversation" , "Message" ,  "AgentRun" , "ToolExecution" , "Organization"]
+__all__ = ["User" , "Conversation" , "Message" ,  "AgentRun" , "ToolExecution" , "Organization" , "ApprovalRequest"]
 
