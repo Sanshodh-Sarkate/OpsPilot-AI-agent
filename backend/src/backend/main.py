@@ -1,14 +1,20 @@
 from fastapi import FastAPI
 
 from backend.core.config import settings
-from backend.routes import auth , admin
+from backend.routes import auth , admin , approvals
 app = FastAPI(
     title=settings.APP_NAME,
     debug=settings.DEBUG,
 )
 
+## auth routes 
 app.include_router(auth.router)
+
+## Admin routes
 app.include_router(admin.router)
+
+# approval routes    
+app.include_router(approvals.router)
 
 @app.get("/health", tags=["Health"])
 def health_check() -> dict[str, str]:
