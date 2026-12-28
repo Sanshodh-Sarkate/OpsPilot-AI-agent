@@ -40,7 +40,7 @@ def  get_order_details(order_number : str) -> dict[str , Any]:
     return {"found": True, "Order": deepcopy(order)}
 
 # get customer order based on the  customr id  
-def get_customer_order(customer_code: str) -> dict[str ,Any]:
+def get_customer_orders(customer_code: str) -> dict[str ,Any]:
     orders = [deepcopy(o) for o in _MOCK_ORDERS.values() if o["customer_code"] == customer_code]
     if not orders:
         return {"found": False, "error": f"No orders found for customer {customer_code}."}
