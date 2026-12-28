@@ -4,6 +4,7 @@ from backend.db.models.agent_table import  AgentRun
 from backend.db.models.tool_execution_table import  ToolExecution
 from backend.db.models.organization_table import Organization
 from backend.db.models.approval_table import ApprovalRequest
+from backend.db.models.client_sales_order_table import ClientSalesOrder
 
-__all__ = ["User" , "Conversation" , "Message" ,  "AgentRun" , "ToolExecution" , "Organization" , "ApprovalRequest"]
+__all__ = ["User" , "Conversation" , "Message" ,  "AgentRun" , "ToolExecution" , "Organization" , "ApprovalRequest" ,"ClientSalesOrder",]
 
