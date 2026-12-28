@@ -25,7 +25,8 @@ def  create_approval_request(
         requested_by =  requested_by,
         organization_id = organization_id,
         action_name = action_name,
-        action_payload =  action_payload
+        action_payload =  action_payload,
+        idempotency_key=f"{agent_run_id}:{action_name}:{uuid.uuid4()}",
       )
 
       db.add(approval)
@@ -63,7 +64,6 @@ def _execute_approved_action(
             new_address=payload["new_address"],
         )
     return {"success": False, "error": f"Unsupported action: {action_name}"}
-
 # used to find an approval request and check whether the current manager 
 # is allowed to approve or reject it.
 
