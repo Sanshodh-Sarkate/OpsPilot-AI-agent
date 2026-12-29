@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 
 from backend.Services import approval_services
 from backend.agent.graph import opspilot_agent
+from backend.core.context import current_org_id
 from backend.db.base import utc_now
 from backend.db.models import AgentRun, Conversation, Message, ToolExecution, User
 from backend.schemas.chat_schema import ChatTurnResponse, MessageResponse
@@ -99,7 +100,8 @@ def  send_message(
    db.add(agent_run)
    db.flush()
 
-    # Execute the LangGraph agent workflow
+    # Execute the LangGraph agent workflow scoped to the user's organization
+   org_token = current_org_id.set(user.organization_id)
    try:
         res = opspilot_agent.invoke(
             {
@@ -118,6 +120,8 @@ def  send_message(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Agent execution failed: {exc}",
         )
+   finally:
+        current_org_id.reset(org_token)
 
     # Save every tool call made by the agent into tool_executions
    tool_logs = res.get("tool_logs", [])

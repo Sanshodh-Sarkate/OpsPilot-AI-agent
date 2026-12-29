@@ -1,0 +1,232 @@
+    
+import json 
+from langchain_groq import ChatGroq
+from sqlalchemy import create_engine , text , inspect , select
+from sqlalchemy.orm  import  Session
+from  typing import Any
+from backend.core.config import settings
+from fastapi import HTTPException , status
+from backend.db.models import User ,  Integration
+from backend.core.encryption import encrypt_secret
+#  Skip OpsPilot's own internal tables during auto-discovery
+# beacuse when admin connect its db when inspector fetch all the table from all connected db 
+# so thats why we here define alredy our internal db for avoid this 
+_INTERNAL_TABLES = {
+    "alembic_version",
+    "organizations",
+    "users",
+    "conversations",
+    "messages",
+    "agent_runs",
+    "tool_executions",
+    "approvals",
+    "integrations",
+}
+
+STANDARD_ORDER_FIELDS = [
+    "order_number",
+    "customer_code",
+    "customer_name",
+    "customer_email",
+    "status",
+    "total_amount",
+    "days_since_delivery",
+    "delivery_address",
+    "cancellation_reason",
+]
+
+# Test the DB connection and extract tables, columns, and foreign keys
+def _inspect_database_schema(database_url : str)-> dict[str , Any]:
+    # engine Obj  that manage teh communication between external db and py backend
+    engine =  create_engine(
+        database_url,
+        connect_args={"connect_timeout": 5},
+        pool_pre_ping=True
+    )
+    try : 
+        # // if engine connected then, run  test query select 1  return successfull if conn 
+        with  engine.connect() as conn:
+            conn.execute(text("SELECT 1"))
+
+        inspector  = inspect(engine)
+        tables_info : dict[str , Any] = {}
+
+        for table in inspector.get_table_names():
+            if table in _INTERNAL_TABLES:
+                continue
+            # fetch  columns
+            cols = [{"name": col["name"] , "type":str(col["type"])}
+            for col  in  inspector.get_columns(table)
+            ]
+
+            # fetch fk keys         
+            fks = [
+                {
+                    "constrained_columns": fk["constrained_columns"],
+                    "referred_table": fk["referred_table"],
+                    "referred_columns": fk["referred_columns"],
+                }
+                for fk in inspector.get_foreign_keys(table)
+            ]
+            
+            # append  in the table info dictionary
+            tables_info[table] = {"columns": cols, "foreign_keys": fks}
+
+        if not tables_info:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="No business tables found in the provided database.",
+            )
+        print("table infor  ", tables_info)
+        return tables_info
+
+            
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Could not connect to database: {exc}",
+        )
+    finally:
+        engine.dispose()  # close  pooling
+
+
+# Use LLM once during setup to detect the order table and map its columns
+def _auto_map_order_schema(
+    discovered_schema : dict[str ,  Any],
+    preferred_table:str | None = None,
+) ->  tuple[str, dict[str, str | None]]:
+     
+    #  llm model 
+    llm  =  ChatGroq(
+        api_key=settings.GROQ_API_KEY,
+        model=settings.LLM_MODEL,
+        temperature=0
+     )
+
+    hint = f"Preferred table: {preferred_table}." if preferred_table else ""
+
+    prompt = f"""You are a database schema mapper.
+       Given these discovered database tables and columns:
+      {json.dumps(discovered_schema, indent=2)}
+
+      {hint}
+      Identify the main order table and map its columns to these standard OpsPilot fields:
+      {STANDARD_ORDER_FIELDS}
+
+      Return ONLY valid JSON in this exact format (use null if a column does not exist):
+      {{
+        "table_name": "<exact_table_name>",
+        "field_mapping": {{
+        "order_number": "<col_or_null>",
+        "customer_code": "<col_or_null>",
+        "customer_name": "<col_or_null>",
+        "customer_email": "<col_or_null>",
+        "status": "<col_or_null>",
+        "total_amount": "<col_or_null>",
+        "days_since_delivery": "<col_or_null>",
+        "delivery_address": "<col_or_null>",
+        "cancellation_reason": "<col_or_null>"
+      }}
+  }}"""
+
+    raw = llm.invoke(prompt).content.strip()
+    # print("llm response mapping" ,  raw.content())
+    # remove the markdown codes 
+    if raw.startswith("```"):
+        raw = raw.strip("`").removeprefix("json").strip()
+
+    try:
+        # convert the json textinto py dict 
+        parsed  = json.loads(raw)
+        print(parsed)
+        table_name = parsed['table_name']
+        field_mapping =  parsed['field_mapping']
+
+    except Exception:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Failed to auto-map database schema.",
+        )   
+    
+      # Verify table and mapped columns actually exist in the discovered schema
+    if table_name not in discovered_schema:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Mapped table '{table_name}' does not exist.",
+        )
+
+    # fetch all valid cols from the  discovered_schema 
+    valid_col = {c['name'] for c in discovered_schema[table_name]["columns"]}
+    clean_mapping: dict[str, str | None] = {}
+    
+    # loop on  the  field_mapping -> LLm response  
+    for std_field , mapped_col in  field_mapping.items():
+        if std_field in STANDARD_ORDER_FIELDS:
+            clean_mapping[std_field] = mapped_col if mapped_col in valid_col else None
+
+        
+    if not clean_mapping.get("order_number") or not clean_mapping.get("status"):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Could not identify required order_number or status columns.",
+        )
+
+    return table_name, clean_mapping        
+     
+
+# Connect, inspect, auto-map, encrypt URL, and save integration for the Admin's org
+def connect_database(
+    db: Session,
+    current_admin: User,
+    database_url: str,
+    preferred_table: str | None = None,
+) -> Integration:
+    discovered_schema = _inspect_database_schema(database_url)
+    table_name, field_mapping = _auto_map_order_schema(discovered_schema, preferred_table)
+    encrypted_url = encrypt_secret(database_url)
+
+    integration = db.scalar(
+        select(Integration).where(
+            Integration.organization_id == current_admin.organization_id
+        )
+    )
+    if integration:
+        integration.encrypted_connection_url = encrypted_url
+        integration.table_name = table_name
+        integration.field_mapping = field_mapping
+        integration.discovered_schema = discovered_schema
+        integration.is_active = True
+    else:
+        integration = Integration(
+            organization_id=current_admin.organization_id,
+            connector_type="postgresql",
+            encrypted_connection_url=encrypted_url,
+            table_name=table_name,
+            field_mapping=field_mapping,
+            discovered_schema=discovered_schema,
+            is_active=True,
+        )
+        db.add(integration)
+
+    db.commit()
+    db.refresh(integration)
+    return integration     
+
+
+
+# Fetch the active database integration for an organization
+def get_org_integration(db: Session, organization_id: str) -> Integration:
+    integration = db.scalar(
+        select(Integration).where(
+            Integration.organization_id == organization_id,
+            Integration.is_active.is_(True),
+        )
+    )
+    if not integration:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="No database integration configured for your organization.",
+        )
+    return integration    
