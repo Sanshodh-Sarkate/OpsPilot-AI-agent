@@ -13,3 +13,4 @@ pwdlib[argon2]
 pydantic[email]
 
 langchain-groq
+cryptography

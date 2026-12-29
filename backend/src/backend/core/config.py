@@ -25,6 +25,7 @@ class Settings(BaseSettings):
 
     MAX_AGENT_ITERATIONS: int = 10
     TOOL_TIMEOUT_SECONDS: int = 30
+    ENCRYPTION_KEY: str
 
     model_config = SettingsConfigDict(
         env_file=BACKEND_DIR / ".env",
