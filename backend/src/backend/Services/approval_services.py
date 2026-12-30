@@ -7,6 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from backend.Services import order_service
+from backend.core.context import current_org_id
 from backend.db.base import utc_now
 from backend.db.models import AgentRun, ApprovalRequest, User
 from backend.schemas.approval_schema import ApprovalActionResult, ApprovalResponse
@@ -113,10 +114,14 @@ def approve_request(
     approval.decision_note = decision_note
     approval.decided_at = utc_now()
 
-    exec_result = _execute_approved_action(
-        approval.action_name,
-        approval.action_payload,
-    )
+    org_token = current_org_id.set(approval.organization_id)
+    try:
+        exec_result = _execute_approved_action(
+            approval.action_name,
+            approval.action_payload,
+        )
+    finally:
+        current_org_id.reset(org_token)
     print("Excuation result" , exec_result)
     approval.status = "Executed" if exec_result.get("success") else "Failed"
 
