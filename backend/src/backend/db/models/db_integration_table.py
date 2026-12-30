@@ -16,5 +16,7 @@ class Integration(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     encrypted_connection_url: Mapped[str] = mapped_column(Text, nullable=False)
     table_name: Mapped[str] = mapped_column(String(100), nullable=False)
     field_mapping: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, nullable=False)
+    payment_table_name: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    payment_field_mapping: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, nullable=False)
     discovered_schema: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, nullable=False)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)

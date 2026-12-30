@@ -8,11 +8,12 @@ from langchain_groq import ChatGroq  ##LLM model
 from backend.agent.prompts.prompts import SYSTEM_PROMPT  ## system prompts
 from backend.agent.state import AgentState     ## Agent state
 from backend.agent.tools.order_tools import ORDER_TOOLS  ## all tools
+from backend.agent.tools.payment_tools import PAYMENT_TOOLS  ## all tools
 from backend.core.config import settings  ## all envs \
 from backend.agent.models.llm import  get_llm
 
 
-TOOLS_BY_NAME =  {t.name : t for t in ORDER_TOOLS};
+TOOLS_BY_NAME =  {t.name : t for t in (ORDER_TOOLS + PAYMENT_TOOLS)}
 
 # agent Node 
 def agent_node(state : AgentState) ->  dict[str , Any]:
