@@ -21,10 +21,11 @@ class Settings(BaseSettings):
 
     OPENAI_API_KEY: str = ""
     GROQ_API_KEY: str = ""
-    LLM_MODEL: str = "gpt-4o-mini"
+    LLM_MODEL: str = "openai/gpt-oss-20b"
 
     MAX_AGENT_ITERATIONS: int = 10
     TOOL_TIMEOUT_SECONDS: int = 30
+    ENCRYPTION_KEY: str
 
     model_config = SettingsConfigDict(
         env_file=BACKEND_DIR / ".env",
