@@ -6,7 +6,7 @@ from fastapi import HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from backend.Services import order_service
+from backend.Services import order_service, payment_service
 from backend.core.context import current_org_id
 from backend.db.base import utc_now
 from backend.db.models import AgentRun, ApprovalRequest, User
@@ -63,7 +63,14 @@ def _execute_approved_action(
         return order_service.update_order_address(
             order_number=payload["order_number"],
             new_address=payload["new_address"],
-        )
+        )   
+
+    if action_name == "initiate_refund":
+        return payment_service.initiate_refund(
+            order_number=payload["order_number"],
+            amount=float(payload["amount"]),
+            reason=payload["reason"]
+        )   
     return {"success": False, "error": f"Unsupported action: {action_name}"}
 # used to find an approval request and check whether the current manager 
 # is allowed to approve or reject it.

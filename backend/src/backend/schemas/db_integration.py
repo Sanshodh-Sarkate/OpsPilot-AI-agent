@@ -21,5 +21,7 @@ class IntegrationResponse(BaseModel):
     table_name: str
     field_mapping: dict[str, Any]
     discovered_schema: dict[str, Any]
+    payment_table_name: str | None = None
+    payment_field_mapping: dict[str, Any] = {}
     is_active: bool
     created_at: datetime    
