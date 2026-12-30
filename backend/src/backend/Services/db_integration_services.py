@@ -183,37 +183,35 @@ def connect_database(
     database_url: str,
     preferred_table: str | None = None,
 ) -> Integration:
-    discovered_schema = _inspect_database_schema(database_url)
-    table_name, field_mapping = _auto_map_order_schema(discovered_schema, preferred_table)
-    encrypted_url = encrypt_secret(database_url)
-
-    integration = db.scalar(
+    # check its alredy admin add the db or not  
+    existing = db.scalar(
         select(Integration).where(
             Integration.organization_id == current_admin.organization_id
         )
     )
-    if integration:
-        integration.encrypted_connection_url = encrypted_url
-        integration.table_name = table_name
-        integration.field_mapping = field_mapping
-        integration.discovered_schema = discovered_schema
-        integration.is_active = True
-    else:
-        integration = Integration(
-            organization_id=current_admin.organization_id,
-            connector_type="postgresql",
-            encrypted_connection_url=encrypted_url,
-            table_name=table_name,
-            field_mapping=field_mapping,
-            discovered_schema=discovered_schema,
-            is_active=True,
+    if existing:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="A database integration already exists for your organization.",
         )
-        db.add(integration)
 
+    discovered_schema = _inspect_database_schema(database_url)
+    table_name, field_mapping = _auto_map_order_schema(discovered_schema, preferred_table)
+    encrypted_url = encrypt_secret(database_url)
+
+    integration = Integration(
+        organization_id=current_admin.organization_id,
+        connector_type="postgresql",
+        encrypted_connection_url=encrypted_url,
+        table_name=table_name,
+        field_mapping=field_mapping,
+        discovered_schema=discovered_schema,
+        is_active=True,
+    )
+    db.add(integration)
     db.commit()
     db.refresh(integration)
-    return integration     
-
+    return integration
 
 
 # Fetch the active database integration for an organization
