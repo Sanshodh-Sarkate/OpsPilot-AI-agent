@@ -6,7 +6,7 @@ from sqlalchemy.orm  import  Session
 from  typing import Any
 from backend.core.config import settings
 from fastapi import HTTPException , status
-from backend.db.models import User ,  Integration
+from backend.db.models import User ,  Integration, payment_table
 from backend.core.encryption import encrypt_secret
 #  Skip OpsPilot's own internal tables during auto-discovery
 # beacuse when admin connect its db when inspector fetch all the table from all connected db 
@@ -34,6 +34,17 @@ STANDARD_ORDER_FIELDS = [
     "delivery_address",
     "cancellation_reason",
 ]
+
+STANDARD_PAYMENT_FIELDS = [
+    "order_number",
+    "transaction_ref",
+    "amount",
+    "status",
+    "refund_status",
+    "refunded_amount",
+    "refund_reason",
+]
+
 
 # Test the DB connection and extract tables, columns, and foreign keys
 def _inspect_database_schema(database_url : str)-> dict[str , Any]:
@@ -91,7 +102,63 @@ def _inspect_database_schema(database_url : str)-> dict[str , Any]:
     finally:
         engine.dispose()  # close  pooling
 
+def _auto_map_payment_schema(
+    discovered_schema : dict[str , Any],
+) ->  tuple[str, dict[str, str | None]]:
+    llm  =  ChatGroq(
+        api_key=settings.GROQ_API_KEY,
+        model=settings.LLM_MODEL,
+        temperature=0
+     )
+    prompt = f"""You are a database schema mapper.
+        Given these discovered database tables and columns:
+        {json.dumps(discovered_schema, indent=2)}
 
+        Identify if there is a payment, transaction, or billing/invoice table.
+        If one exists, map its columns to these standard OpsPilot payment fields:
+        {STANDARD_PAYMENT_FIELDS}
+
+        If NO payment/transaction table exists, return {{"table_name": null, "field_mapping": {{}}}}.
+        Return ONLY valid JSON:
+        {{
+        "table_name": "<exact_table_name_or_null>",
+        "field_mapping": {{
+            "order_number": "<col_or_null>",
+            "transaction_ref": "<col_or_null>",
+            "amount": "<col_or_null>",
+            "status": "<col_or_null>",
+            "refund_status": "<col_or_null>",
+            "refunded_amount": "<col_or_null>",
+            "refund_reason": "<col_or_null>"
+        }}
+        }}"""
+
+        ## invoke LLm  
+    raw = llm.invoke(prompt).content.strip()
+    if raw.startswith("```"):
+        raw = raw.strip("`").removeprefix("json").strip()
+    
+    try:
+        parsed = json.loads(raw)
+        table_name = parsed["table_name"]
+        field_mapping = parsed["field_mapping"]
+    except Exception:
+        return None ,{} 
+
+    if not  table_name or table_name not in discovered_schema:
+        return None , {}
+
+    valid_col  =  {c["name"] for c in discovered_schema[table_name]["columns"]}
+    clean_mapping: dict[str, str | None] = {}
+
+    for std_field , mapped_col in  field_mapping.items():
+        if std_field in STANDARD_PAYMENT_FIELDS:
+            clean_mapping[std_field] = mapped_col  if mapped_col in  valid_col else None
+
+
+    return  table_name  , clean_mapping       
+
+    
 # Use LLM once during setup to detect the order table and map its columns
 def _auto_map_order_schema(
     discovered_schema : dict[str ,  Any],
@@ -197,6 +264,7 @@ def connect_database(
 
     discovered_schema = _inspect_database_schema(database_url)
     table_name, field_mapping = _auto_map_order_schema(discovered_schema, preferred_table)
+    payment_table_name , payment_field_mapping = _auto_map_payment_schema(discovered_schema)
     encrypted_url = encrypt_secret(database_url)
 
     integration = Integration(
@@ -205,6 +273,8 @@ def connect_database(
         encrypted_connection_url=encrypted_url,
         table_name=table_name,
         field_mapping=field_mapping,
+        payment_table_name=payment_table_name,
+        payment_field_mapping=payment_field_mapping,
         discovered_schema=discovered_schema,
         is_active=True,
     )

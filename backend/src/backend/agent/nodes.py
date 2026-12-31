@@ -69,7 +69,7 @@ def tools_node(state :  AgentState) ->  dict[str,Any]:
         )
         
         # check the dataType is  dict   if  not convert into dict and  check required_approval true 
-       if isinstance(result, dict) and result.get("requires_approval"):
+       if isinstance(result, dict) and result.get("requires_approval") and result.get("action_name"):
             pending_approval = result
         
        tool_messages.append(
