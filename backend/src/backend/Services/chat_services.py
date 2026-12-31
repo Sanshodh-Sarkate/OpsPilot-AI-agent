@@ -9,7 +9,10 @@ from sqlalchemy.orm import Session
 from backend.Services import approval_services
 from backend.agent.graph import opspilot_agent
 from backend.core.context import current_org_id
+from backend.core.logging import get_logger
 from backend.db.base import utc_now
+
+logger = get_logger(__name__)
 from backend.db.models import AgentRun, Conversation, Message, ToolExecution, User
 from backend.schemas.chat_schema import ChatTurnResponse, MessageResponse
 
@@ -112,6 +115,7 @@ def  send_message(
             }
         )
    except Exception as exc:
+        logger.exception("Agent run %s failed: %s", agent_run.id, exc)
         agent_run.status = "Failed"
         agent_run.output = str(exc)
         agent_run.completed_at = utc_now()
@@ -169,6 +173,7 @@ def  send_message(
    db.commit()
    db.refresh(user_msg)
    db.refresh(assistant_msg)
+   logger.info("Agent run %s finished with status=%s (tools=%d)", agent_run.id, agent_run.status, len(tool_logs))
 
    return ChatTurnResponse(
         conversation_id=conv.id,

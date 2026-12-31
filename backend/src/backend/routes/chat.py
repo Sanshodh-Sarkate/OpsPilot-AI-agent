@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, status
 from sqlalchemy.orm import Session
 
 from backend.Services import chat_services
+from backend.core.rate_limit import enforce_rate_limit
 from backend.db.models import User
 from backend.db.session import get_db
 from backend.routes.deps import get_current_user
@@ -59,6 +60,7 @@ def send_message(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> ChatTurnResponse:
+    enforce_rate_limit(str(current_user.id), max_requests=20, window_seconds=60)
     return chat_services.send_message(
         db=db,
         conversation_id=conversation_id,

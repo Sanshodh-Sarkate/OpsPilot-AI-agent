@@ -1,7 +1,11 @@
 from fastapi import FastAPI
 
 from backend.core.config import settings
+from backend.core.logging import setup_logging
 from backend.routes import auth , admin , approvals ,  chat , db_integrations
+
+setup_logging()
+
 app = FastAPI(
     title=settings.APP_NAME,
     debug=settings.DEBUG,
