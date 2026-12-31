@@ -2,11 +2,14 @@ from langgraph.graph import END, StateGraph
 
 from backend.agent.nodes import agent_node, should_continue, tools_node
 from backend.agent.state import AgentState
+from backend.core.logging import get_logger
+
+logger = get_logger(__name__)
 
 
 def build_agent_graph():
     workflow = StateGraph(AgentState)  ## create the state  
-    print("workflow graph" , workflow)
+    logger.info("Building OpsPilot LangGraph workflow")
 
 # create the agent and tool  node 
     workflow.add_node("agent", agent_node)

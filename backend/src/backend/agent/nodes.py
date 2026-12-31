@@ -10,7 +10,10 @@ from backend.agent.state import AgentState     ## Agent state
 from backend.agent.tools.order_tools import ORDER_TOOLS  ## all tools
 from backend.agent.tools.payment_tools import PAYMENT_TOOLS  ## all tools
 from backend.core.config import settings  ## all envs \
+from backend.core.logging import get_logger
 from backend.agent.models.llm import  get_llm
+
+logger = get_logger(__name__)
 
 
 TOOLS_BY_NAME =  {t.name : t for t in (ORDER_TOOLS + PAYMENT_TOOLS)}
@@ -22,7 +25,7 @@ def agent_node(state : AgentState) ->  dict[str , Any]:
     ## here we pass the  system prompt and  state to the llm groq  
     messages  = [SystemMessage(content =  SYSTEM_PROMPT) ,  *state["messages"]]
     response = llm.invoke(messages)
-    print("llm_res" , response)
+    logger.debug("LLM response received (tool_calls=%d)", len(getattr(response, "tool_calls", [])))
 
     return {
         "messages": [response],
@@ -53,9 +56,10 @@ def tools_node(state :  AgentState) ->  dict[str,Any]:
        else:
           try:
             result  =  tool_fn.invoke(tool_args)
-            print("tool_function" ,result)
+            logger.info("Tool %s executed successfully", tool_name)
             status =  "Completed"
           except Exception as exc:
+                logger.error("Tool %s failed: %s", tool_name, exc)
                 result = {"error": str(exc)}
                 status = "Failed"  
         
@@ -79,7 +83,6 @@ def tools_node(state :  AgentState) ->  dict[str,Any]:
                 name=tool_name,
             )
         )
-       print("ToolMsg:" , tool_messages)
     return {
         "messages": tool_messages,
         "pending_approval": pending_approval,
@@ -91,7 +94,6 @@ def should_continue(state: AgentState) -> str:
     if state.get("iterations", 0) >= settings.MAX_AGENT_ITERATIONS:
         return "end"
     last_message = state["messages"][-1]
-    print("last_msg" , last_message)
     if getattr(last_message, "tool_calls", None):
         return "tools"
     return "end" 
