@@ -8,7 +8,10 @@ from sqlalchemy.orm import Session
 
 from backend.Services import order_service, payment_service
 from backend.core.context import current_org_id
+from backend.core.logging import get_logger
 from backend.db.base import utc_now
+
+logger = get_logger(__name__)
 from backend.db.models import AgentRun, ApprovalRequest, User
 from backend.schemas.approval_schema import ApprovalActionResult, ApprovalResponse
 
@@ -129,7 +132,7 @@ def approve_request(
         )
     finally:
         current_org_id.reset(org_token)
-    print("Excuation result" , exec_result)
+    logger.info("Approval %s action '%s' result: success=%s", approval.id, approval.action_name, exec_result.get("success"))
     approval.status = "Executed" if exec_result.get("success") else "Failed"
 
     agent_run = db.scalar(select(AgentRun).where(AgentRun.id == approval.agent_run_id))
@@ -139,7 +142,7 @@ def approve_request(
 
     db.commit()
     db.refresh(approval)
-    print("approval send " , approval)
+    logger.info("Approval %s updated to status=%s by user=%s", approval.id, approval.status, approver.id)
     return ApprovalActionResult(
         approval=ApprovalResponse.model_validate(approval),
         execution_result=exec_result,
@@ -166,6 +169,7 @@ def reject_request(
 
     db.commit()
     db.refresh(approval)
+    logger.info("Approval %s rejected by user=%s", approval.id, approver.id)
     return ApprovalActionResult(
         approval=ApprovalResponse.model_validate(approval),
         execution_result={"rejected": True},

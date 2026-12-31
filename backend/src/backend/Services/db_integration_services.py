@@ -5,7 +5,10 @@ from sqlalchemy import create_engine , text , inspect , select
 from sqlalchemy.orm  import  Session
 from  typing import Any
 from backend.core.config import settings
+from backend.core.logging import get_logger
 from fastapi import HTTPException , status
+
+logger = get_logger(__name__)
 from backend.db.models import User ,  Integration, payment_table
 from backend.core.encryption import encrypt_secret
 #  Skip OpsPilot's own internal tables during auto-discovery
@@ -44,6 +47,17 @@ STANDARD_PAYMENT_FIELDS = [
     "refunded_amount",
     "refund_reason",
 ]
+
+
+# Ensure PostgreSQL URLs use the psycopg v3 driver
+def _normalize_postgres_url(database_url: str) -> str:
+    url = database_url.strip()
+    if url.startswith("postgres://"):
+        return "postgresql+psycopg://" + url.removeprefix("postgres://")
+    if url.startswith("postgresql://"):
+        return "postgresql+psycopg://" + url.removeprefix("postgresql://")
+    return url
+
 
 
 # Test the DB connection and extract tables, columns, and foreign keys
@@ -88,7 +102,7 @@ def _inspect_database_schema(database_url : str)-> dict[str , Any]:
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="No business tables found in the provided database.",
             )
-        print("table infor  ", tables_info)
+        logger.info("Discovered %d business tables in external DB", len(tables_info))
         return tables_info
 
             
@@ -207,9 +221,9 @@ def _auto_map_order_schema(
     try:
         # convert the json textinto py dict 
         parsed  = json.loads(raw)
-        print(parsed)
         table_name = parsed['table_name']
         field_mapping =  parsed['field_mapping']
+        logger.info("Auto-mapped order table '%s'", table_name)
 
     except Exception:
         raise HTTPException(
@@ -262,6 +276,7 @@ def connect_database(
             detail="A database integration already exists for your organization.",
         )
 
+    database_url = _normalize_postgres_url(database_url)
     discovered_schema = _inspect_database_schema(database_url)
     table_name, field_mapping = _auto_map_order_schema(discovered_schema, preferred_table)
     payment_table_name , payment_field_mapping = _auto_map_payment_schema(discovered_schema)
@@ -281,6 +296,7 @@ def connect_database(
     db.add(integration)
     db.commit()
     db.refresh(integration)
+    logger.info("Saved DB integration for org=%s (order_table=%s, payment_table=%s)", current_admin.organization_id, table_name, payment_table_name)
     return integration
 
 
@@ -297,4 +313,40 @@ def get_org_integration(db: Session, organization_id: str) -> Integration:
             status_code=status.HTTP_404_NOT_FOUND,
             detail="No database integration configured for your organization.",
         )
-    return integration    
+    return integration
+
+
+# Update (replace) an existing organization's database integration
+def update_database(
+    db: Session,
+    current_admin: User,
+    database_url: str,
+    preferred_table: str | None = None,
+) -> Integration:
+    database_url = _normalize_postgres_url(database_url)
+    integration = get_org_integration(db, current_admin.organization_id)
+
+    discovered_schema = _inspect_database_schema(database_url)
+    table_name, field_mapping = _auto_map_order_schema(discovered_schema, preferred_table)
+    payment_table_name, payment_field_mapping = _auto_map_payment_schema(discovered_schema)
+
+    integration.encrypted_connection_url = encrypt_secret(database_url)
+    integration.table_name = table_name
+    integration.field_mapping = field_mapping
+    integration.payment_table_name = payment_table_name
+    integration.payment_field_mapping = payment_field_mapping
+    integration.discovered_schema = discovered_schema
+    integration.is_active = True
+
+    db.commit()
+    db.refresh(integration)
+    logger.info("Saved DB integration for org=%s (order_table=%s, payment_table=%s)", current_admin.organization_id, table_name, payment_table_name)
+    return integration
+
+
+# Disconnect (delete) the organization's database integration
+def delete_database(db: Session, current_admin: User) -> dict[str, str]:
+    integration = get_org_integration(db, current_admin.organization_id)
+    db.delete(integration)
+    db.commit()
+    return {"message": "Database integration disconnected successfully."}

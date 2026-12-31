@@ -9,6 +9,7 @@ from backend.routes.deps import require_roles
 from backend.schemas.db_integration import (
     DatabaseIntegrationCreateRequest,
     IntegrationResponse,
+    
 )
 
 router = APIRouter(prefix="/api/v1/admin/integrations", tags=["Integrations"])
@@ -41,3 +42,25 @@ def get_database_integration(
         organization_id=current_admin.organization_id,
     )
     return IntegrationResponse.model_validate(integration)
+
+
+@router.put("/database" , response_model=IntegrationResponse)
+def update_database(
+    payload : DatabaseIntegrationCreateRequest,
+    db : Session =  Depends(get_db),
+    current_admin : User  = Depends(require_roles(UserRole.ADMIN))
+) -> IntegrationResponse :
+      integration  =  db_integration_services.update_database(
+        db = db , current_admin=current_admin , database_url=payload.database_url , preferred_table=payload.preferred_table
+      )
+
+      return  IntegrationResponse.model_validate(integration)
+
+
+
+@router.delete("database")
+def delete_database(
+    db : Session =  Depends(get_db),
+    current_admin : User  = Depends(require_roles(UserRole.ADMIN)) ) -> dict[str ,str]:
+    return db_integration_services.delete_database(db=db  , current_admin=current_admin)
+    
