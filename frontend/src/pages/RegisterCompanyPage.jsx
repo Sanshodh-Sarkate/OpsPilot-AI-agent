@@ -45,7 +45,7 @@ export default function RegisterCompanyPage() {
 
         <form onSubmit={handleSubmit} className="form-stack">
           <label>
-            Company Name
+            Organization Name
             <input
               name="company_name"
               required
@@ -57,7 +57,7 @@ export default function RegisterCompanyPage() {
           </label>
 
           <label>
-            Company Details (Optional)
+            Organization Details (Optional)
             <input
               name="company_details"
               value={form.company_details}
@@ -67,7 +67,7 @@ export default function RegisterCompanyPage() {
           </label>
 
           <label>
-            Admin Full Name
+            Owner Name
             <input
               name="admin_name"
               required
@@ -79,7 +79,7 @@ export default function RegisterCompanyPage() {
           </label>
 
           <label>
-            Admin Email
+            Owner Email
             <input
               name="admin_email"
               type="email"
@@ -91,7 +91,7 @@ export default function RegisterCompanyPage() {
           </label>
 
           <label>
-            Admin Password (min 8 chars)
+             Password (min 8 chars)
             <input
               name="admin_password"
               type="password"
